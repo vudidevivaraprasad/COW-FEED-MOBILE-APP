@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Field & Herd",
+    "slug": "field-and-herd",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "fieldandherd",
+    "android": {
+      "package": "com.fieldandherd.feedorders",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": true,
+      "permissions": [
+        "INTERNET"
+      ]
+    },
+    "plugins": [
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "8a04eb71-cbbf-470f-b8e1-e250b9bf1e15"
+      }
+    }
+  }
+}
