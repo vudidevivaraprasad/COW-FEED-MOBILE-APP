@@ -2,6 +2,8 @@
 
 React Native with Expo, using the existing Angular application's forest-green/lime palette, DM Sans, DM Serif Display, branding, and bundled cattle photograph. The existing frontend and backend are unchanged.
 
+The Android launcher icon uses the supplied Field & Herd cow-and-fence logo in `assets/icon.png` and `assets/adaptive-icon.png`.
+
 ## Included
 
 - Public catalog with package sizes, INR prices, quantity controls, refresh, loading, error, and empty states.

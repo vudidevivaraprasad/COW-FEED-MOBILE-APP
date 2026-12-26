@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "build:apk": "eas build --platform android --profile preview",
-    "build:android": "eas build --platform android --profile production"
+    "build:android": "eas build --platform android --profile production",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@aws-amplify/react-native": "^1.2.0",
