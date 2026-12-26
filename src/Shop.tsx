@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, ImageBackground, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, ImageBackground, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ArrowLeft, ArrowRight, CheckCheck, CheckCircle2, Leaf, Minus, Plus, RefreshCw, ShoppingBag, Sprout, Truck } from 'lucide-react-native';
 import { api, notifySavedOrder } from './api';
 import type { Customer, Product, SavedOrder } from './models';
@@ -22,6 +22,7 @@ export function Shop({ active }: { active: boolean }) {
   const [warning, setWarning] = useState<string | null>(null);
   const submitLock = useRef(false);
   const scroll = useRef<ScrollView>(null);
+  const { width: windowWidth } = useWindowDimensions();
   const selected = products.filter(product => (quantities[product.id] || 0) > 0);
   const count = selected.reduce((total, product) => total + quantities[product.id], 0);
   const total = selected.reduce((sum, product) => sum + product.pricePaise * quantities[product.id], 0);
@@ -30,7 +31,7 @@ export function Shop({ active }: { active: boolean }) {
     setLoading(true); setCatalogError(null);
     try {
       const { products: catalog } = await api.listProducts();
-      setProducts(catalog);
+      setProducts(catalog.map(product => ({ ...product, stock: product.stock ?? 0, images: product.images ?? [] })));
       setQuantities(previous => Object.fromEntries(catalog.map(product => [product.id, previous[product.id] || 0])));
     } catch (error) { setCatalogError(messageOf(error)); }
     finally { setLoading(false); }
@@ -47,7 +48,7 @@ export function Shop({ active }: { active: boolean }) {
   }, [active, checkout, saved, sending]);
 
   function change(product: Product, delta: number) {
-    setQuantities(previous => ({ ...previous, [product.id]: Math.max(0, Math.min(999, (previous[product.id] || 0) + delta)) }));
+    setQuantities(previous => ({ ...previous, [product.id]: Math.max(0, Math.min(999, product.stock ?? 0, (previous[product.id] || 0) + delta)) }));
   }
 
   async function submit() {
@@ -93,18 +94,21 @@ export function Shop({ active }: { active: boolean }) {
           {products.map((product, index) => {
             const Icon = index % 2 ? Leaf : Sprout;
             return <View key={product.id} style={local.product}>
-              <View style={[local.productArt, { backgroundColor: ['#e5eacb', '#e7d8c8', '#dce5da'][index % 3] }]}>
+              {product.images?.length ? <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={local.productGallery} accessibilityLabel={`${product.name} product images`}>
+                {product.images.map((image, imageIndex) => <Image key={image.id} source={{ uri: image.url }} style={{ width: Math.min(windowWidth - 80, 840), height: 190 }} resizeMode="cover" accessibilityLabel={`${product.name} image ${imageIndex + 1}`} />)}
+              </ScrollView> : <View style={[local.productArt, { backgroundColor: ['#e5eacb', '#e7d8c8', '#dce5da'][index % 3] }]}>
                 <Icon size={40} strokeWidth={1.2} color={colors.green} /><Text style={local.artLabel}>FIELD & HERD</Text>
-              </View>
+              </View>}
               <View style={local.productInfo}>
                 <Text style={styles.eyebrow}>{product.size} {product.sizeUnit} / {product.packageLabel}</Text>
                 <Text style={styles.subheading}>{product.name}</Text>
                 {!!product.description && <Text style={styles.muted}>{product.description}</Text>}
                 <Text style={styles.strong}>{money(product.pricePaise)} <Text style={styles.tiny}>/ {product.packageLabel}</Text></Text>
+                <Text style={styles.tiny}>{product.stock ?? 0} in stock</Text>
                 <View style={local.quantityRow}><Text style={styles.tiny}>QUANTITY</Text><View style={local.stepper}>
                   <IconButton icon={Minus} label={`Remove one ${product.name}`} disabled={!quantities[product.id]} onPress={() => change(product, -1)} />
                   <Text accessibilityLabel={`${product.name} quantity`} style={local.quantity}>{quantities[product.id] || 0}</Text>
-                  <IconButton icon={Plus} label={`Add one ${product.name}`} disabled={quantities[product.id] >= 999} onPress={() => change(product, 1)} />
+                  <IconButton icon={Plus} label={`Add one ${product.name}`} disabled={quantities[product.id] >= 999 || quantities[product.id] >= (product.stock ?? 0)} onPress={() => change(product, 1)} />
                 </View></View>
               </View>
             </View>;
@@ -156,8 +160,9 @@ const local = StyleSheet.create({
   heroTitle: { fontFamily: 'DMSerifDisplay_400Regular', fontSize: 39, lineHeight: 48, color: colors.white },
   heroCopy: { fontFamily: 'DMSans_400Regular', fontSize: 13, lineHeight: 21, color: '#c8d8ca' },
   benefit: { paddingVertical: 13, paddingHorizontal: 20, flexDirection: 'row', flexWrap: 'wrap', gap: 9, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.line },
-  product: { flexDirection: 'row', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 4, overflow: 'hidden' },
-  productArt: { width: 78, alignItems: 'center', justifyContent: 'center', padding: 8, gap: 14 },
+  product: { flexDirection: 'column', backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 4, overflow: 'hidden' },
+  productArt: { height: 145, width: '100%', alignItems: 'center', justifyContent: 'center', padding: 8, gap: 14 },
+  productGallery: { width: '100%', height: 190, backgroundColor: colors.pale },
   artLabel: { fontFamily: 'DMSans_700Bold', fontSize: 7, color: colors.green, textAlign: 'center' },
   productInfo: { flex: 1, minWidth: 0, padding: 16, gap: 7 },
   quantityRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 5 },

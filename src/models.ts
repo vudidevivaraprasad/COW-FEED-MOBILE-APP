@@ -6,6 +6,8 @@ export interface Customer {
 }
 
 export type ProductStatus = 'active' | 'inactive';
+export interface ProductImage { id: string; url: string }
+export interface ProductImageInput { id?: string; data?: string; contentType?: string }
 
 export interface Product {
   id: string;
@@ -15,6 +17,8 @@ export interface Product {
   size: number;
   sizeUnit: string;
   pricePaise: number;
+  stock: number;
+  images: ProductImage[];
   status: ProductStatus;
 }
 
@@ -25,6 +29,8 @@ export interface ProductInput {
   size: number;
   sizeUnit: string;
   price: number;
+  stock: number;
+  images: ProductImageInput[];
   status: ProductStatus;
 }
 

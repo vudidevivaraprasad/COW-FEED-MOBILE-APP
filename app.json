@@ -22,7 +22,13 @@
       ]
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Field & Herd to select product photos."
+        }
+      ]
     ],
     "extra": {
       "eas": {

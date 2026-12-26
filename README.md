@@ -1,18 +1,19 @@
 # Field & Herd Android App
 
-React Native with Expo, using the existing Angular application's forest-green/lime palette, DM Sans, DM Serif Display, branding, and bundled cattle photograph. The existing frontend and backend are unchanged.
+React Native with Expo, using the Angular application's forest-green/lime palette, DM Sans, DM Serif Display, branding, and bundled cattle photograph. It uses the shared backend API for catalog images, stock, orders, and admin operations.
 
 The Android launcher icon uses the supplied Field & Herd cow-and-fence logo in `assets/icon.png` and `assets/adaptive-icon.png`.
 
 ## Included
 
-- Public catalog with package sizes, INR prices, quantity controls, refresh, loading, error, and empty states.
+- Public catalog with package sizes, INR prices, stock-limited quantity controls, product image galleries, refresh, loading, error, and empty states.
 - Delivery checkout with Indian mobile-number validation and a selectable saved-order reference.
 - Backend-authoritative order prices and totals. No payment collection or inventory tracking.
 - Order email through `POST /orders/{id}/email-fallback` only. No direct EmailJS request or EmailJS credentials in the mobile app.
 - Cognito admin sign-in, temporary-password replacement, password reset, and verification-code challenges.
-- Admin pending/delivered orders, pagination, customer phone links, and delivery updates.
-- Product creation, editing, and activation/deactivation.
+- Admin pending/delivered orders, pagination, customer phone links, and stock-aware delivery updates.
+- Product creation, editing, package stock maintenance, image upload (up to two photos), and activation/deactivation.
+- Up to two product images per product, with a generic product-art fallback when no photos are set. Stock is checked at order placement and deducted when the admin marks an order delivered.
 
 ## Organization-Managed Machines
 
@@ -36,7 +37,7 @@ The verified JavaScript bundle in `dist` is **not an APK**. A native Android bui
 
 These are public identifiers embedded in the app, not secrets. Never include AWS keys, admin passwords, or EmailJS private keys. Environment changes require a new bundle/build.
 
-Admin requests use Cognito **access tokens** with `Authorization: Bearer ...`. Amplify uses SRP, matching the existing Cognito client. Tokens live in memory only; closing/reloading the app requires sign-in again. Tokens are refreshed during the active session. There is no public registration. Accounts must be created by your Cognito administrator. MFA enrollment/selection flows beyond a direct verification-code challenge are not implemented.
+Admin requests use Cognito **access tokens** with `Authorization: Bearer ...`. Amplify uses SRP, matching the existing Cognito client. Tokens persist using device storage and the app keeps the admin signed in for up to seven days; after that, it signs out and requires a fresh login. Tokens are refreshed during the active session. There is no public registration. Accounts must be created by your Cognito administrator. MFA enrollment/selection flows beyond a direct verification-code challenge are not implemented.
 
 ## Email Setup
 
@@ -70,7 +71,7 @@ For optional browser development:
 npm run web
 ```
 
-Do not submit orders against production merely to test the UI. Use a test backend or mocked responses. An Expo web origin is not currently part of the backend's documented CORS allowlist.
+Do not submit orders against production merely to test the UI. Use a test backend or mocked responses. Product-image upload and browser preview require a backend deployment with the product image bucket configured.
 
 For an approved Expo EAS build environment with EAS CLI already provisioned, authenticate directly with the service and configure an Expo project there, then use:
 

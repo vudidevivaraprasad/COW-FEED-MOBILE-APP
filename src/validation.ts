@@ -30,6 +30,8 @@ export function validateProduct(product: ProductInput): string | null {
   if (!Number.isFinite(product.size) || product.size <= 0 || product.size > 1_000_000) return 'Enter a valid positive package size.';
   if (!Number.isFinite(product.price) || product.price < 0.01 || product.price > 10_000_000 ||
       Math.abs(product.price - Math.round(product.price * 100) / 100) > 1e-8) return 'Enter an INR price with at most two decimal places.';
+  if (!Number.isSafeInteger(product.stock) || product.stock < 0 || product.stock > 1_000_000_000) return 'Stock must be a whole number from 0 to 1,000,000,000.';
+  if (!Array.isArray(product.images) || product.images.length > 2) return 'A product can have up to two images.';
   return null;
 }
 

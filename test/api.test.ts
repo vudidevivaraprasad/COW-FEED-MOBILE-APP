@@ -66,7 +66,9 @@ test('order validation matches mobile and quantity boundaries', () => {
 });
 
 test('product validation uses INR input rather than paise', () => {
-  const product = { name: 'Feed', description: '', packageLabel: 'bag', size: 25, sizeUnit: 'kg', price: 799.5, status: 'active' as const };
+  const product = { name: 'Feed', description: '', packageLabel: 'bag', size: 25, sizeUnit: 'kg', price: 799.5, stock: 10, images: [], status: 'active' as const };
   assert.equal(validateProduct(product), null);
   for (const price of [0, -1, 0.001, 1.234, Infinity, NaN]) assert.ok(validateProduct({ ...product, price }));
+  for (const stock of [-1, 1.5, 1_000_000_001]) assert.ok(validateProduct({ ...product, stock }));
+  assert.ok(validateProduct({ ...product, images: [{}, {}, {}] }));
 });

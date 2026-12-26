@@ -1,11 +1,18 @@
 import { Amplify } from 'aws-amplify';
 import { cognitoUserPoolsTokenProvider } from 'aws-amplify/auth/cognito';
-import { sharedInMemoryStorage } from 'aws-amplify/utils';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { confirmResetPassword, confirmSignIn, fetchAuthSession, resetPassword, signIn, signOut } from 'aws-amplify/auth';
 import { config } from './config';
+import { isAdminSessionExpired } from './session';
 
 Amplify.configure({ Auth: { Cognito: { userPoolId: config.userPoolId, userPoolClientId: config.userPoolClientId } } });
-cognitoUserPoolsTokenProvider.setKeyValueStorage(sharedInMemoryStorage);
+cognitoUserPoolsTokenProvider.setKeyValueStorage(AsyncStorage);
+const sessionTimestampKey = '@field-and-herd/admin-signed-in-at';
+const expiredSessionMessage = 'Your admin session expired. Please sign in again.';
+
+async function saveSignedInAt(): Promise<void> {
+  await AsyncStorage.setItem(sessionTimestampKey, String(Date.now()));
+}
 
 export type LoginStep = 'signed-in' | 'new-password' | 'code';
 
@@ -20,17 +27,32 @@ function loginStep(result: Awaited<ReturnType<typeof signIn>>): LoginStep {
 
 export const auth = {
   async signIn(email: string, password: string): Promise<LoginStep> {
-    return loginStep(await signIn({ username: email.trim(), password, options: { authFlowType: 'USER_SRP_AUTH' } }));
+    const step = loginStep(await signIn({ username: email.trim(), password, options: { authFlowType: 'USER_SRP_AUTH' } }));
+    if (step === 'signed-in') await saveSignedInAt();
+    return step;
   },
   async confirm(value: string): Promise<LoginStep> {
-    return loginStep(await confirmSignIn({ challengeResponse: value }));
+    const step = loginStep(await confirmSignIn({ challengeResponse: value }));
+    if (step === 'signed-in') await saveSignedInAt();
+    return step;
   },
   async token(): Promise<string> {
+    const signedInAt = await AsyncStorage.getItem(sessionTimestampKey);
+    if (isAdminSessionExpired(signedInAt)) {
+      await this.signOut();
+      throw new Error(expiredSessionMessage);
+    }
     const token = (await fetchAuthSession()).tokens?.accessToken.toString();
-    if (!token) throw new Error('Your session has expired. Please sign in again.');
+    if (!token) {
+      await this.signOut();
+      throw new Error('Your session has expired. Please sign in again.');
+    }
     return token;
   },
-  signOut: () => signOut(),
+  async signOut(): Promise<void> {
+    try { await signOut(); }
+    finally { await AsyncStorage.removeItem(sessionTimestampKey); }
+  },
   reset: (email: string) => resetPassword({ username: email.trim() }),
   finishReset: (email: string, code: string, password: string) => confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword: password }),
 };

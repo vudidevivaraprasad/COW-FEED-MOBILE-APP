@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Check, ClipboardList, Edit3, KeyRound, LogOut, Package, Phone, Plus, RefreshCw, Save, ShieldCheck, Truck, X } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { ArrowLeft, Check, ClipboardList, Edit3, ImagePlus, KeyRound, LogOut, Package, Phone, Plus, RefreshCw, Save, ShieldCheck, Truck, X } from 'lucide-react-native';
 import { api, ApiError } from './api';
 import { auth, type LoginStep } from './auth';
-import type { Order, Product, ProductInput } from './models';
+import type { Order, Product, ProductImageInput, ProductInput } from './models';
 import { messageOf, money, validateProduct } from './validation';
 import { Button, colors, Empty, Field, IconButton, Notice, Segmented, styles } from './ui';
 
@@ -153,7 +154,8 @@ function Dashboard({ onSignOut }: { onSignOut(): void }) {
         {products.map(product => <View key={product.id} style={local.card}>
           <View style={styles.between}><View style={styles.grow}><Text style={styles.badge}>{product.status.toUpperCase()}</Text><Text style={[styles.subheading, { marginTop: 8 }]}>{product.name}</Text></View><IconButton icon={Edit3} label={`Edit ${product.name}`} onPress={() => setEditing(product)} /></View>
           {!!product.description && <Text style={styles.muted}>{product.description}</Text>}
-          <Text style={styles.body}>{product.size} {product.sizeUnit} / {product.packageLabel}</Text><Text style={styles.strong}>{money(product.pricePaise)}</Text>
+          <Text style={styles.body}>{product.size} {product.sizeUnit} / {product.packageLabel}</Text><Text style={styles.strong}>{money(product.pricePaise)}</Text><Text style={styles.tiny}>{product.stock ?? 0} in stock</Text>
+          {!!product.images?.length && <View style={local.productThumbnails}>{product.images.map(image => <Image key={image.id} source={{ uri: image.url }} style={local.productThumbnail} accessibilityLabel={`${product.name} product image`} />)}</View>}
         </View>)}
       </>}
       {loading && <ActivityIndicator color={colors.green} style={{ margin: 16 }} />}
@@ -173,14 +175,49 @@ function ProductEditor({ product, onClose, onSaved, onExpired }: { product: Prod
   const [size, setSize] = useState(product ? String(product.size) : '25');
   const [sizeUnit, setSizeUnit] = useState(product?.sizeUnit || 'kg');
   const [price, setPrice] = useState(product ? (product.pricePaise / 100).toFixed(2) : '');
+  const [stock, setStock] = useState(String(product?.stock ?? 0));
+  const [images, setImages] = useState<ProductImageDraft[]>(() => (product?.images || []).map(image => ({ id: image.id, url: image.url, preview: image.url })));
   const [active, setActive] = useState(product?.status !== 'inactive');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lock = useRef(false);
 
+  async function addImages() {
+    const remaining = 2 - images.length;
+    if (remaining <= 0) return;
+    setError(null);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        quality: 0.8,
+        base64: true,
+      });
+      if (result.canceled) return;
+      const selected: ProductImageDraft[] = result.assets.map(asset => {
+        const contentType = asset.mimeType?.toLowerCase();
+        if (!contentType || !['image/jpeg', 'image/png', 'image/webp'].includes(contentType) || !asset.base64) {
+          throw new Error('Choose a JPEG, PNG, or WebP image.');
+        }
+        if (Math.ceil(asset.base64.length * 3 / 4) > 2 * 1024 * 1024) {
+          throw new Error('Each product image must be no larger than 2 MB after compression.');
+        }
+        return { data: asset.base64, contentType, preview: asset.uri };
+      });
+      if (selected.length > remaining) throw new Error('A product can have up to two images.');
+      setImages(previous => [...previous, ...selected]);
+    } catch (error) { setError(messageOf(error)); }
+  }
+
   async function save() {
     if (lock.current) return;
-    const input: ProductInput = { name: name.trim(), description: description.trim(), packageLabel: packageLabel.trim(), size: Number(size), sizeUnit: sizeUnit.trim(), price: Number(price), status: active ? 'active' : 'inactive' };
+    const input: ProductInput = {
+      name: name.trim(), description: description.trim(), packageLabel: packageLabel.trim(),
+      size: Number(size), sizeUnit: sizeUnit.trim(), price: Number(price), stock: Number(stock),
+      images: images.map(({ id, data, contentType }): ProductImageInput => id ? { id } : { data, contentType }),
+      status: active ? 'active' : 'inactive',
+    };
     const invalid = validateProduct(input);
     if (invalid) { setError(invalid); return; }
     lock.current = true; setBusy(true); setError(null);
@@ -201,6 +238,12 @@ function ProductEditor({ product, onClose, onSaved, onExpired }: { product: Prod
         <Field label="Package size" keyboardType="decimal-pad" value={size} onChangeText={setSize} editable={!busy} />
         <Field label="Size unit" placeholder="kg, L, ml..." value={sizeUnit} onChangeText={setSizeUnit} maxLength={20} editable={!busy} />
         <Field label="Price per package (INR)" placeholder="0.00" keyboardType="decimal-pad" value={price} onChangeText={setPrice} editable={!busy} />
+        <Field label="Stock (packages)" placeholder="0" keyboardType="number-pad" value={stock} onChangeText={setStock} editable={!busy} />
+        <View style={styles.row}><Text style={[styles.strong, styles.grow]}>Product images ({images.length}/2)</Text><Button label="Add images" secondary icon={ImagePlus} disabled={busy || images.length >= 2} onPress={addImages} /></View>
+        {!!images.length && <View style={local.editorImages}>{images.map((image, index) => <View key={image.id || `${index}-${image.preview}`} style={local.editorImage}>
+          <Image source={{ uri: image.preview }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel={`Product image ${index + 1}`} />
+          <View style={local.removeImage}><IconButton icon={X} label={`Remove image ${index + 1}`} disabled={busy} onPress={() => setImages(previous => previous.filter((_, itemIndex) => itemIndex !== index))} /></View>
+        </View>)}</View>}
         <View style={styles.between}><View style={styles.grow}><Text style={styles.strong}>Available in shop</Text><Text style={styles.tiny}>{active ? 'Active' : 'Inactive'} / existing order history is preserved.</Text></View><Switch accessibilityLabel="Available in shop" value={active} onValueChange={setActive} disabled={busy} trackColor={{ false: colors.line, true: colors.green }} thumbColor={active ? colors.lime : colors.white} /></View>
         <Notice text={error} /><Button label="Save product" icon={Save} loading={busy} onPress={save} />
       </ScrollView>
@@ -208,4 +251,16 @@ function ProductEditor({ product, onClose, onSaved, onExpired }: { product: Prod
   </Modal>;
 }
 
-const local = StyleSheet.create({ card: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 4, padding: 18, gap: 12 } });
+interface ProductImageDraft extends ProductImageInput {
+  url?: string;
+  preview: string;
+}
+
+const local = StyleSheet.create({
+  card: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: 4, padding: 18, gap: 12 },
+  editorImages: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  editorImage: { width: 104, height: 104, overflow: 'hidden', borderRadius: 4, backgroundColor: colors.pale },
+  removeImage: { position: 'absolute', top: 4, right: 4, backgroundColor: colors.white, borderRadius: 4 },
+  productThumbnails: { flexDirection: 'row', gap: 8 },
+  productThumbnail: { width: 64, height: 64, borderRadius: 4 },
+});
